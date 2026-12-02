@@ -9,6 +9,8 @@ Config.PositionInterval = 1500
 Config.UnitTimeout = 12
 Config.CallRetentionMinutes = 30
 Config.MaxActiveCalls = 100
+-- Calls nobody responds to clear themselves after this many minutes. 0 keeps them.
+Config.UnansweredCallMinutes = 15
 Config.AllowCivilianCommands = true
 
 -- Visibility is department based. Add "all" to show every responder.

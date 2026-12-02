@@ -17,6 +17,11 @@ local function loadState()
     if not raw or raw == '' then return end
     local ok, data = pcall(json.decode, raw)
     if ok and type(data) == 'table' then Calls, Sequence = data.calls or {}, tonumber(data.sequence) or 0 end
+    for _, call in pairs(Calls) do
+        if call.status ~= 'active' and call.status ~= 'closed' and call.status ~= 'cancelled' then
+            call.stage, call.status = call.status, 'active'
+        end
+    end
 end
 
 local function loadProfiles()
@@ -195,10 +200,42 @@ local function pushDelta(kind, payload)
     end
 end
 
+local function closeCall(call, closedBy, status)
+    call.status = status == 'cancelled' and 'cancelled' or 'closed'
+    call.closedAt, call.updatedAt = os.time(), os.time()
+    call.revision = (call.revision or 0) + 1
+    for cid in pairs(call.units or {}) do
+        local unit = Units[cid]
+        if unit then
+            unit.callId, unit.operationId, unit.radioChannel = nil, nil, nil
+            local dept = Config.Departments[unit.department]
+            unit.status = Config.AutoStatus.availableByDepartment[unit.department] or (dept and dept.statuses[1]) or unit.status
+        end
+    end
+    pushDelta('call:remove', call)
+    TriggerEvent('XS-Dispatch:server:callClosed', call, closedBy)
+end
+
+local function unanswered(call)
+    return call.status == 'active' and next(call.units or {}) == nil
+end
+
+local function makeRoom()
+    local active, oldest = 0, nil
+    for _, existing in pairs(Calls) do
+        if existing.status == 'active' then
+            active = active + 1
+            if unanswered(existing) and (not oldest or existing.createdAt < oldest.createdAt) then oldest = existing end
+        end
+    end
+    if active < Config.MaxActiveCalls then return true end
+    if not oldest then return false end
+    closeCall(oldest, 0, 'cancelled')
+    return true
+end
+
 local function createCall(data, creator)
-    local active = 0
-    for _, existing in pairs(Calls) do if existing.status == 'active' then active = active + 1 end end
-    if active >= Config.MaxActiveCalls then return nil, 'Call limit reached' end
+    if not makeRoom() then return nil, 'Call limit reached' end
     local call, err = sanitizeCall(data, creator)
     if not call then return nil, err end
     Calls[call.id] = call
@@ -228,16 +265,13 @@ exports('SetCallStatus', function(source, id, status)
     local call = Calls[tostring(id)]
     if not call then return false end
     status = tostring(status or 'active')
-    call.updatedAt = os.time(); call.revision = (call.revision or 0) + 1
+    if call.status ~= 'active' then return false end
     if status == 'completed' or status == 'cancelled' or status == 'closed' then
-        call.status, call.closedAt = status == 'cancelled' and 'cancelled' or 'closed', os.time()
-        for cid in pairs(call.units or {}) do
-            if Units[cid] then Units[cid].callId, Units[cid].operationId, Units[cid].radioChannel = nil, nil, nil end
-        end
-        pushDelta('call:remove', call)
-        TriggerEvent('XS-Dispatch:server:callClosed', call, source)
+        closeCall(call, source, status)
+        pushState()
     else
-        call.status = status
+        call.updatedAt = os.time(); call.revision = (call.revision or 0) + 1
+        call.stage = status ~= 'active' and status:sub(1, 24) or nil
         pushDelta('call:upsert', call)
         TriggerEvent('XS-Dispatch:server:callUpdated', call)
     end
@@ -319,17 +353,9 @@ end)
 lib.callback.register('XS-Dispatch:server:clearCall', function(source, callId)
     local _, _, dept = playerInfo(source)
     local call = Calls[tostring(callId)]
-    if not dept or not call or not departmentSet(call.departments)[dept] then return false end
-    call.status, call.closedAt, call.updatedAt = 'closed', os.time(), os.time(); call.revision = (call.revision or 0) + 1
-    for cid in pairs(call.units) do
-        if Units[cid] then
-            local unitDept = Units[cid].department
-            Units[cid].callId, Units[cid].operationId, Units[cid].radioChannel = nil, nil, nil
-            Units[cid].status = Config.AutoStatus.availableByDepartment[unitDept] or Config.Departments[unitDept].statuses[1]
-        end
-    end
-    pushState(); TriggerEvent('XS-Dispatch:server:callClosed', call, source)
-    pushDelta('call:remove', call); saveState()
+    if not dept or not call or call.status ~= 'active' or not departmentSet(call.departments)[dept] then return false end
+    closeCall(call, source, 'closed')
+    pushState(); saveState()
     return true
 end)
 
@@ -460,8 +486,17 @@ end)
 CreateThread(function()
     while true do
         Wait(60000)
-        local cutoff = os.time() - Config.CallRetentionMinutes * 60
-        for id, call in pairs(Calls) do if call.status == 'closed' and (call.closedAt or 0) < cutoff then Calls[id] = nil end end
+        local now = os.time()
+        local cutoff = now - Config.CallRetentionMinutes * 60
+        local expire = (tonumber(Config.UnansweredCallMinutes) or 15) * 60
+        local expired = false
+        if expire > 0 then
+            for _, call in pairs(Calls) do
+                if unanswered(call) and now - (call.createdAt or now) > expire then closeCall(call, 0, 'cancelled'); expired = true end
+            end
+        end
+        if expired then pushState(); saveState() end
+        for id, call in pairs(Calls) do if call.status ~= 'active' and (call.closedAt or 0) < cutoff then Calls[id] = nil end end
         for cid, unit in pairs(Units) do if os.time() - unit.updatedAt > Config.UnitTimeout * 3 then Units[cid] = nil end end
     end
 end)
