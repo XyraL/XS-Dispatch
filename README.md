@@ -45,6 +45,8 @@
 - Multi-member operational units with leaders, callsigns, vehicles, and capabilities
 - Delta-based live unit synchronization
 - Restart recovery for active calls and call numbering
+- Works with scripts made for ps-dispatch, qs-dispatch, cd_dispatch, core_dispatch, rcore_dispatch, linden_outlawalert and the QBCore police alert
+- Reports gunshots on its own when XS-MDT is not running
 
 ## Requirements
 
@@ -111,6 +113,18 @@ end)
 ```
 
 The identity must return `{ callsign, badge?, unitType? }`. Export-based MDTs can also be added to `Config.MdtIdentityAdapters`. Resolution order is registered MDT provider, framework metadata, saved Dispatch profile, then generated fallback. XS-MDT support is included natively.
+
+## Works with your other scripts
+
+Most crime scripts send their alerts to a dispatch script by name. If that dispatch is not installed, XS-Dispatch picks the alert up instead, so you do not have to change those scripts:
+
+- ps-dispatch, including its named alerts such as `StoreRobbery`, `HouseRobbery` and `CustomAlert`
+- qs-dispatch, cd_dispatch, core_dispatch, rcore_dispatch and linden_outlawalert
+- The QBCore `police:server:policeAlert` when no police job script is running
+
+Each one switches off on its own if the real dispatch is running. You can turn any of them off in `Config.Compat`. One player's game can raise 8 alerts a minute.
+
+Gunshots are reported by XS-MDT 3.2.0 or newer when it runs, and by XS-Dispatch when it does not. Suppressed weapons, stun guns, on-duty responders and XS-Arena matches stay quiet. `Config.Detection` turns it off.
 
 ## Operational units
 

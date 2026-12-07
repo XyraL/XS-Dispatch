@@ -13,6 +13,27 @@ Config.MaxActiveCalls = 100
 Config.UnansweredCallMinutes = 15
 Config.AllowCivilianCommands = true
 
+-- Scripts that send alerts to ps-dispatch, qs-dispatch, cd_dispatch, core_dispatch, rcore_dispatch,
+-- linden_outlawalert or the QBCore police alert land in XS-Dispatch instead, as long as that dispatch
+-- is not installed. Set any of them to false to turn it off.
+Config.Compat = {
+    enabled = true,
+    ps = true,
+    qs = true,
+    cd = true,
+    core = true,
+    rcore = true,
+    linden = true,
+    policeAlert = true, -- only used when no police job script (XS-PoliceSystem, qb-policejob, qbx_police) is running
+    perMinute = 8,      -- alerts one player's game can raise per minute
+}
+
+-- Gunshots are reported here when XS-MDT 3.2.0 or newer is not running. When it is, XS-MDT reports them.
+Config.Detection = {
+    shots = true,
+    shotCooldown = 15, -- seconds before the same player can raise another
+}
+
 -- Visibility is department based. Add "all" to show every responder.
 Config.Departments = {
     police = {

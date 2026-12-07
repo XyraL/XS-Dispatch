@@ -4,7 +4,7 @@ game 'gta5'
 name 'XS-Dispatch'
 description 'Multi-department live dispatch and unit tracking for QBox/QBCore'
 author 'XyraL'
-version '1.0.3'
+version '1.1.0'
 
 lua54 'yes'
 
@@ -17,6 +17,7 @@ client_scripts {
     'bridge/framework.lua',
     'client/tracking.lua',
     'client/main.lua',
+    'client/compat.lua',
 }
 
 server_scripts {
@@ -24,6 +25,7 @@ server_scripts {
     'server/main.lua',
     'server/providers.lua',
     'server/units.lua',
+    'server/compat.lua',
 }
 
 ui_page 'html/index.html'
